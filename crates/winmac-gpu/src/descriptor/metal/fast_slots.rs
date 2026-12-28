@@ -1204,8 +1204,11 @@ mod tests {
             let until = std::time::Instant::now() + std::time::Duration::from_secs(30);
             while h.late_bits.iter().any(|b| b.load(Ordering::Acquire) != 0) {
                 let (m, mut stream) = (crate::metal::metal().unwrap(), crate::metal::Stream::default());
-                if let Some(staging) = take_late(&mut stream) {
-                    let serial = m.submit(&mut stream).expect("submitted");
+                // Another test's submission may have taken entries these slots had before: it goes first.
+                let taking = crate::metal::queue::taking_patches();
+                let taken = take_late(&mut stream).map(|staging| (staging, m.submit(&mut stream).expect("submitted")));
+                drop(taking);
+                if let Some((staging, serial)) = taken {
                     assert!(m.wait(serial, std::time::Duration::from_secs(5)) >= serial, "the GPU did not finish");
                     drop(staging);
                 }
