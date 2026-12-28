@@ -1141,7 +1141,9 @@ mod tests {
         let spans = OTHER_SPANS.load(Ordering::Relaxed);
         println!("constants, views, cleared, of textures, places found, kept textures, found, left {counts:?}; {textures} textures; {gone} table views gone; {spans} in other spans");
         assert!(spans < 100, "each view gets the buffer the other way gives it");
-        assert!(counts[..6].iter().all(|&n| n > 1000), "all kinds were written the fast way");
+        assert!(counts[..5].iter().all(|&n| n > 1000), "all kinds were written the fast way");
+        // Texture views have kept entries only with `WINMAC_METAL_VIEW_CACHE=1`.
+        assert!(!view_cache_on() || late_entries() || counts[5] > 1000, "views were written from kept entries");
         assert!(gone > 50);
         records.fill([0; 8]);
         fast.sync_ranges(&[(0, SLOTS)], start, STEP);
