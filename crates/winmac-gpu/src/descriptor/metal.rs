@@ -5669,6 +5669,11 @@ mod tests {
         heap.show_shadow(99, Some(hold(&x)));
         assert_eq!(slots(&x), 0);
         drop(heap);
+        // Another test whose memory goes may hold every live heap for a moment ([`forget_uses_batch`]).
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while Arc::strong_count(&y) != 1 && std::time::Instant::now() < until {
+            std::thread::yield_now();
+        }
         assert_eq!(slots(&y), 0, "a heap that goes lets its shadows go");
         assert_eq!((Arc::strong_count(&x), Arc::strong_count(&y)), (1, 1));
     }
@@ -6417,8 +6422,13 @@ mod tests {
         let at = Arc::as_ptr(&h) as usize;
         h.set(2, Entry::default(), true, None);
         drop(h);
-        let late = LATE.lock().unwrap_or_else(|e| e.into_inner());
-        assert!(!late.iter().any(|e| e.0 == at), "no entry is left for a heap made at its address");
+        // Another test whose memory goes may hold the heap for a moment.
+        let left = || LATE.lock().unwrap_or_else(|e| e.into_inner()).iter().any(|e| e.0 == at);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while left() && std::time::Instant::now() < until {
+            std::thread::yield_now();
+        }
+        assert!(!left(), "no entry is left for a heap made at its address");
     }
 
     #[test]
